@@ -10,11 +10,11 @@ const nextConfig = {
           return [
             {
               source: "/api/:path*",
-              destination: "http://127.0.0.1:8000/api/:path*",
+              destination: "http://127.0.0.1:8006/api/:path*",
             },
             {
               source: "/health",
-              destination: "http://127.0.0.1:8000/health",
+              destination: "http://127.0.0.1:8006/health",
             },
           ];
         },

@@ -1,0 +1,12 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+outputs/*
+!outputs/.gitkeep
+reusable-web-ui/node_modules/
+reusable-web-ui/.next/
+reusable-web-ui/out/
+.DS_Store
+

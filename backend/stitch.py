@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 from .schemas import MasterPlan, VideoOptions
+from .media_spec import output_dimensions
 
 
 def _run(command: list[str], label: str) -> None:
@@ -22,7 +23,7 @@ def _concat_line(path: Path) -> str:
     return f"file '{escaped}'\n"
 
 
-def normalize_clip(source: Path, duration: float, target: Path, fps: int) -> Path:
+def normalize_clip(source: Path, duration: float, target: Path, fps: int, width: int, height: int) -> Path:
     _run(
         [
             "ffmpeg",
@@ -32,7 +33,7 @@ def normalize_clip(source: Path, duration: float, target: Path, fps: int) -> Pat
             "-t",
             f"{duration:.3f}",
             "-vf",
-            f"scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps={fps},setsar=1,format=yuv420p",
+            f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},fps={fps},setsar=1,format=yuv420p",
             "-an",
             "-c:v",
             "libx264",
@@ -76,9 +77,10 @@ def stitch_video(
     captions: Path | None,
 ) -> Path:
     normalized: list[Path] = []
+    width, height = output_dimensions(options)
     for index, (clip, segment) in enumerate(zip(clips, plan.segments, strict=True)):
         normalized_path = work_dir / f"normalized-{index:02d}.mp4"
-        normalize_clip(clip, segment.duration_seconds, normalized_path, options.fps)
+        normalize_clip(clip, segment.duration_seconds, normalized_path, options.fps, width, height)
         normalized.append(normalized_path)
 
     concat_file = work_dir / "concat.txt"

@@ -1,5 +1,5 @@
 import { Captions, MoveUpRight, ShieldCheck } from "lucide-react";
-import type { MasterPlan, VideoPlatform } from "@/lib/types";
+import type { AspectRatio, MasterPlan, VideoPlatform } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const zones: Record<VideoPlatform, { top: number; right: number; bottom: number; left: number; label: string }> = {
@@ -8,11 +8,11 @@ const zones: Record<VideoPlatform, { top: number; right: number; bottom: number;
   shorts: { top: 7.29, right: 14.81, bottom: 18.75, left: 5.56, label: "Shorts" },
 };
 
-export function SafeZonePreview({ platform, plan, showGuides = true, className }: { platform: VideoPlatform; plan?: MasterPlan | null; showGuides?: boolean; className?: string }) {
+export function SafeZonePreview({ platform, plan, showGuides = true, className, aspectRatio = "9:16" }: { platform: VideoPlatform; plan?: MasterPlan | null; showGuides?: boolean; className?: string; aspectRatio?: AspectRatio }) {
   const zone = zones[platform];
   return (
     <div className={cn("mx-auto w-full max-w-[330px]", className)}>
-      <div className="relative aspect-[9/16] overflow-hidden rounded-[2rem] border-[5px] border-[#252833] bg-[#11131a] shadow-[0_35px_100px_rgba(0,0,0,0.38)]">
+      <div className={cn("relative overflow-hidden rounded-[2rem] border-[5px] border-[#252833] bg-[#11131a] shadow-[0_35px_100px_rgba(0,0,0,0.38)]", aspectRatio === "9:16" ? "aspect-[9/16]" : aspectRatio === "16:9" ? "aspect-video" : "aspect-square")}>
         <div className="absolute inset-0 preview-aurora" />
         <div className="absolute inset-0 storyboard-grid opacity-20" />
         <div className="absolute left-5 right-5 top-5 flex items-center justify-between text-[9px] font-mono text-white/60">

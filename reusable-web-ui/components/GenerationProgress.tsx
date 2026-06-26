@@ -3,6 +3,7 @@ import type { JobStatus, TraceStep } from "@/lib/types";
 import { AgentTrace } from "@/components/AgentTrace";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { ApiDebugPanel } from "@/components/ApiDebugPanel";
 
 const phases = ["keyframing", "generating", "captioning", "stitching", "done"] as const;
 
@@ -65,12 +66,15 @@ export function GenerationProgress({ status }: { status: JobStatus }) {
           </div>
         ) : null}
       </div>
+      <div className="space-y-5">
       <div className="rounded-2xl border border-border bg-surface p-5">
         <div className="mb-4 flex items-center justify-between">
           <p className="section-kicker">Agent trace</p>
           <Badge tone={status.fallback_tier ? "warning" : "accent"}>{status.fallback_tier ?? status.selected_tier}</Badge>
         </div>
         <AgentTrace steps={steps} emptyText="Waiting for the first operation…" />
+      </div>
+      <ApiDebugPanel status={status} />
       </div>
     </div>
   );

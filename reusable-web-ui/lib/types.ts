@@ -136,6 +136,8 @@ export type ReviewStatus = "none" | "approved" | "rejected" | "needs_review";
 export type VideoPlatform = "tiktok" | "reels" | "shorts";
 export type VideoQuality = "draft" | "final";
 export type CaptionMode = "burned" | "preview" | "none";
+export type AspectRatio = "9:16" | "16:9" | "1:1";
+export type Resolution = "480p" | "720p" | "1080p";
 export type JobPhase =
   | "queued"
   | "planning"
@@ -158,7 +160,9 @@ export interface VideoOptions {
   allow_fallback: boolean;
   show_safe_zone: boolean;
   long_mode: boolean;
-  aspect_ratio: "9:16";
+  template_id: string;
+  aspect_ratio: AspectRatio;
+  resolution: Resolution;
   fps: 24;
 }
 
@@ -261,6 +265,33 @@ export interface JobStatus {
     duration_ms?: number | null;
     details?: string | null;
   }>;
+  diagnostics: Array<{
+    timestamp: string;
+    severity: "info" | "warning" | "error";
+    stage: string;
+    code: string;
+    summary: string;
+    technical_detail: string;
+    suggested_action: string;
+    segment_id?: string | null;
+    provider?: string | null;
+    model?: string | null;
+  }>;
+  media_checks: Record<string, unknown>;
   created_at: string;
   updated_at: string;
+}
+
+export interface IdeaSuggestion {
+  title: string;
+  hook: string;
+  creative_brief: string;
+  tone: string;
+  template_id: string;
+}
+
+export interface IdeaResponse {
+  ideas: IdeaSuggestion[];
+  used_image: boolean;
+  source: "gemini" | "local-fallback";
 }

@@ -132,6 +132,7 @@ class JobManager:
             segment_progress = changes.pop("segment_progress", None)
             segment_method = changes.pop("segment_method", None)
             log = changes.pop("log", None)
+            diagnostic = changes.pop("diagnostic", None)
             for name, value in changes.items():
                 if value is not None and hasattr(status, name):
                     setattr(status, name, value)
@@ -150,17 +151,20 @@ class JobManager:
                 if status.phase == "generating" and status.total_operations:
                     status.progress = max(status.progress, 15 + (completed / status.total_operations) * 60)
             if log:
-                step, log_status, message = log
+                step, log_status, message, *detail = log
                 status.logs.append(
-                    AuditLog(timestamp=_now(), step=step, status=log_status, message=message)
+                    AuditLog(timestamp=_now(), step=step, status=log_status, message=message, details=detail[0] if detail else None)
                 )
                 status.logs = status.logs[-60:]
+            if diagnostic:
+                status.diagnostics.append(diagnostic)
+                status.diagnostics = status.diagnostics[-40:]
             status.updated_at = _now()
             _write_json(self.job_dir(job_id) / "status.json", status)
 
-    async def start(self, job_id: str) -> JobStatus:
+    async def start(self, job_id: str, retry_fallback: bool = False) -> JobStatus:
         status = self.get(job_id)
-        if status.phase == "done":
+        if status.phase == "done" and not (retry_fallback and status.fallback_tier):
             return status
         task = self.tasks.get(job_id)
         if task and not task.done():
@@ -169,6 +173,22 @@ class JobManager:
         estimate = Estimate.model_validate_json((directory / "estimate.json").read_text(encoding="utf-8"))
         if estimate.estimated_cost_usd > estimate.cost_cap_usd:
             raise CostCapError(estimate.estimated_cost_usd, estimate.cost_cap_usd)
+        if retry_fallback and status.phase == "done":
+            status.phase = "queued"
+            status.progress = 0
+            status.current_operation = 0
+            status.fallback_tier = None
+            status.error = None
+            status.video_url = None
+            status.download_url = None
+            status.diagnostics = []
+            status.media_checks = {}
+            status.message = "Retrying Veo with the corrected API contract"
+            for segment in status.segments:
+                segment.status = "pending"
+                segment.progress = 0
+                segment.method = "pending"
+            _write_json(directory / "status.json", status)
         self.tasks[job_id] = asyncio.create_task(self._run(job_id), name=f"content-agent-{job_id}")
         return status
 
@@ -204,6 +224,7 @@ class JobManager:
                 fallback_tier="slideshow" if result["fallback_used"] else None,
                 video_url=f"/api/video/{job_id}",
                 download_url=f"/api/video/{job_id}?download=1",
+                media_checks=result["media_checks"],
                 log=("delivery", "done", "Validated and published the final MP4"),
             )
         except Exception as exc:
@@ -214,4 +235,3 @@ class JobManager:
                 error=str(exc)[:500],
                 log=("generation", "error", "Generation stopped before delivery"),
             )
-

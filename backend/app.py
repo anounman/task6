@@ -18,6 +18,7 @@ from .errors import (
     JobNotFoundError,
 )
 from .jobs import JobManager
+from .ideas import generate_ideas
 from .planner import create_plan, estimate_for
 from .safezone import build_report
 from .schemas import GenerateRequest, MasterPlan, PlanResponse, VideoOptions
@@ -85,6 +86,25 @@ async def capabilities():
     return await discover_capabilities(settings)
 
 
+@app.post("/api/generate-ideas")
+async def idea_generator(
+    context: str = Form(default=""),
+    reference_image: UploadFile | None = File(default=None),
+):
+    image: bytes | None = None
+    mime_type: str | None = None
+    if reference_image:
+        mime_type = reference_image.content_type or ""
+        if not mime_type.startswith("image/"):
+            raise ContentAgentError("INVALID_REFERENCE", "Idea reference must be an image", 422)
+        image = await reference_image.read()
+        if len(image) > 12 * 1024 * 1024:
+            raise ContentAgentError("REFERENCE_TOO_LARGE", "Idea reference must be under 12 MB", 422)
+    if not context.strip() and not image:
+        raise ContentAgentError("IDEA_INPUT_REQUIRED", "Add a short context or one reference image", 422)
+    return await generate_ideas(context.strip(), image, mime_type, settings)
+
+
 @app.post("/api/plan-video", response_model=PlanResponse)
 async def plan_video(
     options: str = Form(...),
@@ -121,7 +141,7 @@ async def plan_video(
 async def generate_video(request: GenerateRequest):
     if not request.accept_estimate:
         raise EstimateNotAcceptedError()
-    status = await jobs.start(request.job_id)
+    status = await jobs.start(request.job_id, retry_fallback=request.retry_fallback)
     return {"job_id": request.job_id, "status": status.phase, "status_url": f"/api/status/{request.job_id}"}
 
 

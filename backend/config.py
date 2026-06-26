@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     tts_model: str = "gemini-2.5-flash-preview-tts"
     veo_draft_model: str = "veo-3.1-fast-generate-preview"
     veo_final_model: str = "veo-3.1-generate-preview"
-    veo_economy_model: str = "veo-3.1-fast-generate-preview"
+    veo_economy_model: str = "veo-3.1-lite-generate-preview"
 
     max_concurrent_generations: int = 2
     api_requests_per_minute: int = 10
@@ -58,4 +58,3 @@ def get_settings() -> Settings:
     settings = Settings()
     settings.ensure_directories()
     return settings
-

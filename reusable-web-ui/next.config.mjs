@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const isStaticExport = process.env.STATIC_EXPORT === "1";
+const backend = process.env.BACKEND_URL || "http://127.0.0.1:8000";
 
 const nextConfig = {
   outputFileTracingRoot: process.cwd(),
@@ -10,11 +11,11 @@ const nextConfig = {
           return [
             {
               source: "/api/:path*",
-              destination: "http://127.0.0.1:8006/api/:path*",
+              destination: `${backend}/api/:path*`,
             },
             {
               source: "/health",
-              destination: "http://127.0.0.1:8006/health",
+              destination: `${backend}/health`,
             },
           ];
         },

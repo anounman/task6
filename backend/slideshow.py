@@ -4,12 +4,12 @@ import subprocess
 from pathlib import Path
 
 
-def make_slideshow_clip(image: Path, duration: float, target: Path, fps: int = 24) -> Path:
+def make_slideshow_clip(image: Path, duration: float, target: Path, fps: int = 24, width: int = 1080, height: int = 1920) -> Path:
     frames = max(1, round(duration * fps))
     filter_graph = (
-        "scale=1080:1920:force_original_aspect_ratio=increase,"
-        "crop=1080:1920,"
-        f"zoompan=z='min(zoom+0.0007,1.075)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s=1080x1920:fps={fps},"
+        f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+        f"crop={width}:{height},"
+        f"zoompan=z='min(zoom+0.0007,1.075)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={width}x{height}:fps={fps},"
         "format=yuv420p"
     )
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -43,4 +43,3 @@ def make_slideshow_clip(image: Path, duration: float, target: Path, fps: int = 2
     if result.returncode:
         raise RuntimeError(f"ffmpeg slideshow failed: {result.stderr[-800:]}")
     return target
-

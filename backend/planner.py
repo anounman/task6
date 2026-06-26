@@ -9,9 +9,12 @@ from .config import Settings
 from .schemas import Estimate, MasterPlan, Segment, ShotGroup, VideoOptions
 
 
-SYSTEM_PROMPT = """You are a senior short-form video creative director. Return a production-ready vertical-video plan.
+SYSTEM_PROMPT = """You are a senior commercial film director and Veo prompt engineer. Return a production-ready video plan.
 The plan must be visually specific, achievable, paced for the exact requested duration, and use safe on-screen text.
-Each segment must have concise narration and a visual prompt that explicitly avoids spoken dialogue in generated video.
+Create exactly ceil(duration_seconds / 8) segments. Narration must remain active throughout the master: write 2.3–2.7
+spoken words per second for every segment, with a fresh sentence and no repeated filler. Each visual prompt must specify
+subject identity, environment, action choreography, camera/lens/movement, lighting, color, texture, continuity from the
+previous shot, and a precise end frame. Avoid spoken dialogue and embedded text inside generated video.
 Return JSON matching the provided schema only."""
 
 
@@ -40,17 +43,19 @@ def local_plan(options: VideoOptions) -> MasterPlan:
     narration_parts: list[str] = []
     for index, duration in enumerate(durations):
         purpose = purposes[min(index, len(purposes) - 1)]
-        if index == 0:
-            title, voiceover, text = "The interruption", hook, hook
+        if index == 0 and count > 1:
+            title = "The interruption"
+            voiceover = f"Imagine {idea}, unfolding with unmistakable presence. The first movement draws us closer, while every carefully framed detail establishes the world."
+            text = hook
             visual = f"Immediate tactile close-up introducing {brand}; bold movement, unexpected framing, rapid visual reveal"
         elif index == count - 1:
             title = "The payoff"
-            voiceover = f"Turn the idea into momentum with {brand}. {options.cta}."
+            voiceover = f"Now the full idea comes together with clarity and purpose. Let the final image breathe, remember the feeling, and {options.cta.lower()}."
             text = options.cta
             visual = f"Hero payoff for {brand}, confident final composition, clear visual resolution and negative space for CTA"
         else:
             title = f"Build the story {index + 1}"
-            voiceover = f"Show the transformation: {idea}. Each detail moves the story forward."
+            voiceover = f"Watch how {idea} develops through motion, atmosphere, and meaningful detail. Each beat advances the story and keeps the central subject visually consistent."
             text = "See the shift"
             visual = f"A clear transformation sequence illustrating {idea}, strong subject continuity, one purposeful camera move"
         segment = Segment(
@@ -61,7 +66,7 @@ def local_plan(options: VideoOptions) -> MasterPlan:
             duration_seconds=duration,
             purpose=purpose,
             visual_prompt=(
-                f"{visual}. Vertical 9:16, {options.tone.lower()} tone, premium editorial lighting, "
+                f"{visual}. {options.aspect_ratio} composition, {options.tone.lower()} tone, premium editorial lighting, "
                 "realistic motion, no dialogue, no embedded text, ambient sound only."
             ),
             voiceover=voiceover,
@@ -85,7 +90,7 @@ def local_plan(options: VideoOptions) -> MasterPlan:
     return MasterPlan(
         title=f"{brand.title()} — {phrase[:48] or 'A vertical story'}",
         refined_brief=f"Create a {options.duration_seconds}-second {options.platform} reel about {idea}, with a {options.tone.lower()} voice and a decisive close.",
-        creative_direction=f"Use purposeful camera movement, tactile detail, and a restrained {options.tone.lower()} visual system. Keep interface-safe negative space throughout.",
+        creative_direction=f"Use the {options.template_id.replace('_', ' ')} format with purposeful camera movement, tactile detail, and a restrained {options.tone.lower()} visual system. Keep interface-safe negative space throughout.",
         hook=hook,
         audience="Mobile-first viewers who decide within the opening two seconds",
         color_palette=palette,
@@ -136,6 +141,11 @@ async def create_plan(options: VideoOptions, settings: Settings) -> tuple[Master
         if abs(total - options.duration_seconds) > 0.25:
             plan = local_plan(options)
             return plan, True
+        narration_words = sum(len(_words(segment.voiceover)) for segment in plan.segments)
+        if narration_words < options.duration_seconds * 2.0:
+            plan = local_plan(options)
+            return plan, True
+        plan.narration_script = " ".join(segment.voiceover for segment in plan.segments)
         return plan, False
     except Exception:
         return local_plan(options), True

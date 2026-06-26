@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from .schemas import MasterPlan, VideoOptions
+from .media_spec import output_dimensions
 
 
 def _ass_time(seconds: float) -> str:
@@ -31,17 +32,20 @@ def create_caption_files(plan: MasterPlan, options: VideoOptions, directory: Pat
     directory.mkdir(parents=True, exist_ok=True)
     ass = directory / "captions.ass"
     vtt = directory / "captions.vtt"
-    bottom_margin = {"tiktok": 380, "reels": 360, "shorts": 400}[options.platform]
+    width, height = output_dimensions(options)
+    scale = height / 1920
+    bottom_margin = round({"tiktok": 380, "reels": 360, "shorts": 400}[options.platform] * scale) if options.aspect_ratio == "9:16" else round(height * 0.08)
+    font_size = max(24, round(64 * scale))
     header = f"""[Script Info]
 ScriptType: v4.00+
-PlayResX: 1080
-PlayResY: 1920
+PlayResX: {width}
+PlayResY: {height}
 WrapStyle: 0
 ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,Arial,64,&H00FFFFFF,&H000000FF,&H00111116,&H78000000,-1,0,0,0,100,100,0,0,1,5,0,2,90,210,{bottom_margin},1
+Style: Default,Arial,{font_size},&H00FFFFFF,&H000000FF,&H00111116,&H78000000,-1,0,0,0,100,100,0,0,1,5,0,2,40,40,{bottom_margin},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -64,4 +68,3 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     ass.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
     vtt.write_text("\n".join(vtt_blocks), encoding="utf-8")
     return ass, vtt
-

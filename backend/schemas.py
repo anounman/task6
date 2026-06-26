@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 Platform = Literal["tiktok", "reels", "shorts"]
 Quality = Literal["draft", "final"]
 CaptionMode = Literal["burned", "preview", "none"]
+AspectRatio = Literal["9:16", "16:9", "1:1"]
+Resolution = Literal["480p", "720p", "1080p"]
 JobPhase = Literal[
     "queued",
     "planning",
@@ -35,7 +37,9 @@ class VideoOptions(BaseModel):
     caption_mode: CaptionMode = "burned"
     allow_fallback: bool = True
     show_safe_zone: bool = True
-    aspect_ratio: Literal["9:16"] = "9:16"
+    template_id: str = Field(default="cinematic_story", max_length=60)
+    aspect_ratio: AspectRatio = "9:16"
+    resolution: Resolution = "1080p"
     fps: Literal[24] = 24
 
     @model_validator(mode="after")
@@ -115,6 +119,7 @@ class PlanResponse(BaseModel):
 class GenerateRequest(BaseModel):
     job_id: str = Field(pattern=r"^[a-f0-9]{12}$")
     accept_estimate: bool
+    retry_fallback: bool = False
 
 
 class AuditLog(BaseModel):
@@ -124,6 +129,19 @@ class AuditLog(BaseModel):
     message: str
     duration_ms: int | None = None
     details: str | None = None
+
+
+class PipelineDiagnostic(BaseModel):
+    timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    severity: Literal["info", "warning", "error"]
+    stage: str
+    code: str
+    summary: str
+    technical_detail: str
+    suggested_action: str
+    segment_id: str | None = None
+    provider: str | None = None
+    model: str | None = None
 
 
 class SegmentProgress(BaseModel):
@@ -151,6 +169,8 @@ class JobStatus(BaseModel):
     safe_zone_report_url: str | None = None
     segments: list[SegmentProgress] = Field(default_factory=list)
     logs: list[AuditLog] = Field(default_factory=list)
+    diagnostics: list[PipelineDiagnostic] = Field(default_factory=list)
+    media_checks: dict[str, object] = Field(default_factory=dict)
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
@@ -178,3 +198,17 @@ class SafeZoneReport(BaseModel):
     items: list[SafeZoneItem]
     all_valid: bool
     generated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+
+class IdeaSuggestion(BaseModel):
+    title: str
+    hook: str
+    creative_brief: str
+    tone: str
+    template_id: str
+
+
+class IdeaResponse(BaseModel):
+    ideas: list[IdeaSuggestion]
+    used_image: bool
+    source: Literal["gemini", "local-fallback"]

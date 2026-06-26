@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from .schemas import SafeRect, SafeZoneItem, SafeZoneReport, VideoOptions
+from .media_spec import output_dimensions
 
 
 PRESETS: dict[str, tuple[int, int, int, int]] = {
@@ -10,9 +11,15 @@ PRESETS: dict[str, tuple[int, int, int, int]] = {
 }
 
 
-def safe_rect(platform: str) -> SafeRect:
+def safe_rect(platform: str, canvas: tuple[int, int] = (1080, 1920), aspect_ratio: str = "9:16") -> SafeRect:
+    if aspect_ratio != "9:16":
+        width, height = canvas
+        margin_x, margin_y = round(width * 0.06), round(height * 0.08)
+        return SafeRect(x=margin_x, y=margin_y, width=width - 2 * margin_x, height=height - 2 * margin_y)
     x, y, width, height = PRESETS[platform]
-    return SafeRect(x=x, y=y, width=width, height=height)
+    canvas_width, canvas_height = canvas
+    sx, sy = canvas_width / 1080, canvas_height / 1920
+    return SafeRect(x=round(x * sx), y=round(y * sy), width=round(width * sx), height=round(height * sy))
 
 
 def _clamp_bbox(bbox: list[int], rect: SafeRect) -> tuple[list[int], list[str]]:
@@ -32,13 +39,15 @@ def _clamp_bbox(bbox: list[int], rect: SafeRect) -> tuple[list[int], list[str]]:
 
 
 def build_report(options: VideoOptions, hook: str, caption: str) -> SafeZoneReport:
-    rect = safe_rect(options.platform)
+    canvas = output_dimensions(options)
+    rect = safe_rect(options.platform, canvas, options.aspect_ratio)
+    sx, sy = canvas[0] / 1080, canvas[1] / 1920
     brand = options.brand or "Brand"
     candidates = [
-        ("hook", hook, [84, 360, 900, 220]),
-        ("logo", brand, [72, 210, 300, 88]),
-        ("cta", options.cta, [140, 1320, 800, 120]),
-        ("caption", caption, [100, 1480, 880, 180]),
+        ("hook", hook, [round(84*sx), round(360*sy), round(900*sx), round(220*sy)]),
+        ("logo", brand, [round(72*sx), round(210*sy), round(300*sx), round(88*sy)]),
+        ("cta", options.cta, [round(140*sx), round(1320*sy), round(800*sx), round(120*sy)]),
+        ("caption", caption, [round(100*sx), round(1480*sy), round(880*sx), round(180*sy)]),
     ]
     items: list[SafeZoneItem] = []
     for kind, text, bbox in candidates:
@@ -61,8 +70,8 @@ def build_report(options: VideoOptions, hook: str, caption: str) -> SafeZoneRepo
         )
     return SafeZoneReport(
         platform=options.platform,
+        canvas=list(canvas),
         safe_rect=rect,
         items=items,
         all_valid=all(item.valid for item in items),
     )
-

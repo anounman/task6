@@ -7,11 +7,13 @@ import pytest
 
 from backend.cache import cache_key
 from backend.config import Settings
-from backend.generate import execute_generation
+from backend.generate import _veo_config, execute_generation
 from backend.planner import estimate_for, local_plan
 from backend.safezone import PRESETS, build_report
 from backend.schemas import VideoOptions
 from backend.stitch import probe_video
+from backend.media_spec import output_dimensions
+from backend.errors import provider_diagnostic
 
 
 def options(**overrides) -> VideoOptions:
@@ -31,6 +33,7 @@ def test_local_plan_has_exact_duration_and_logical_segments():
     assert len(plan.segments) == 4
     assert sum(segment.duration_seconds for segment in plan.segments) == 30
     assert [segment.start_seconds for segment in plan.segments] == [0, 8, 16, 23]
+    assert sum(len(segment.voiceover.split()) for segment in plan.segments) >= 60
 
 
 def test_long_duration_requires_long_mode():
@@ -71,6 +74,34 @@ def test_cost_estimate_and_cap_are_explicit(tmp_path: Path):
     assert estimate.cost_cap_usd == 15
 
 
+@pytest.mark.parametrize(
+    ("aspect_ratio", "resolution", "expected"),
+    [("9:16", "480p", (480, 854)), ("16:9", "720p", (1280, 720)), ("1:1", "1080p", (1080, 1080))],
+)
+def test_output_dimensions(aspect_ratio: str, resolution: str, expected: tuple[int, int]):
+    assert output_dimensions(options(aspect_ratio=aspect_ratio, resolution=resolution)) == expected
+
+
+def test_provider_diagnostic_redacts_keys():
+    diagnostic = provider_diagnostic(
+        RuntimeError("request failed for api_key=AQ.secret-value with invalid parameter"),
+        model="veo-test",
+        segment_id="seg-01",
+    )
+    assert "secret-value" not in diagnostic.technical_detail
+    assert diagnostic.suggested_action
+
+
+def test_veo_config_uses_only_documented_gemini_fields():
+    config = _veo_config(options(), 8, [], "720p")
+    values = config.model_dump(exclude_none=True)
+    assert values["aspect_ratio"] == "9:16"
+    assert values["duration_seconds"] == 8
+    assert values["resolution"] == "720p"
+    for unsupported in ("fps", "generate_audio", "enhance_prompt", "negative_prompt", "number_of_videos"):
+        assert unsupported not in values
+
+
 @pytest.mark.asyncio
 async def test_full_fallback_media_pipeline(tmp_path: Path):
     settings = Settings(
@@ -79,7 +110,7 @@ async def test_full_fallback_media_pipeline(tmp_path: Path):
         cache_dir=tmp_path / "cache",
         force_slideshow=True,
     )
-    request = options(duration_seconds=4, long_mode=False, caption_mode="burned")
+    request = options(duration_seconds=4, long_mode=False, caption_mode="burned", resolution="480p")
     plan = local_plan(request)
     updates: list[dict] = []
 
@@ -97,11 +128,11 @@ async def test_full_fallback_media_pipeline(tmp_path: Path):
     )
     info = probe_video(result["video_path"])
     video = next(stream for stream in info["streams"] if stream["codec_type"] == "video")
-    assert video["width"] == 1080
-    assert video["height"] == 1920
+    assert video["width"] == 480
+    assert video["height"] == 854
     assert video["r_frame_rate"] == "24/1"
     assert any(stream["codec_type"] == "audio" for stream in info["streams"])
     assert abs(float(info["format"]["duration"]) - 4) < 0.15
     assert result["fallback_used"] is True
+    assert result["media_checks"]["narration_coverage_percent"] >= 90
     assert updates
-

@@ -13,6 +13,7 @@ import {
   Film,
   Gauge,
   Layers3,
+  Lightbulb,
   Loader2,
   Play,
   RefreshCw,
@@ -28,6 +29,8 @@ import { Storyboard } from "@/components/Storyboard";
 import { SegmentTimeline } from "@/components/SegmentTimeline";
 import { SafeZonePreview } from "@/components/SafeZonePreview";
 import { GenerationProgress } from "@/components/GenerationProgress";
+import { IdeaGenerator } from "@/components/IdeaGenerator";
+import { TemplateGallery, type CreativeTemplate } from "@/components/TemplateGallery";
 import { revokeUploadedFile, type UploadedFile } from "@/components/FileUpload";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -44,7 +47,9 @@ const initialOptions: VideoOptions = {
   allow_fallback: true,
   show_safe_zone: true,
   long_mode: true,
+  template_id: "cinematic_story",
   aspect_ratio: "9:16",
+  resolution: "1080p",
   fps: 24,
 };
 
@@ -58,6 +63,7 @@ export function ContentAgentStudio() {
   const [starting, setStarting] = useState(false);
   const [polling, setPolling] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [ideaOpen, setIdeaOpen] = useState(false);
   const filesRef = useRef(files);
   filesRef.current = files;
 
@@ -126,7 +132,7 @@ export function ContentAgentStudio() {
     setStarting(true);
     setError(null);
     try {
-      await startGeneration(planResult.job_id);
+      await startGeneration(planResult.job_id, jobStatus?.phase === "done" && Boolean(jobStatus.fallback_tier));
       const next = await getJobStatus(planResult.job_id);
       setJobStatus(next);
       setPolling(true);
@@ -156,6 +162,10 @@ export function ContentAgentStudio() {
   const providerReady = capabilities?.api_key_valid === true;
   const fallbackReady = capabilities?.fallback_ready === true;
 
+  function applyTemplate(template: CreativeTemplate) {
+    setOptions((current) => ({ ...current, template_id: template.id, tone: template.tone, platform: template.platform, aspect_ratio: template.aspectRatio }));
+  }
+
   return (
     <main className="min-h-screen overflow-hidden">
       <header className="sticky top-0 z-40 border-b border-border/80 bg-bg/80 backdrop-blur-xl">
@@ -171,6 +181,7 @@ export function ContentAgentStudio() {
             <a href="#production" className="transition hover:text-fg">Production</a>
           </nav>
           <div className="ml-auto flex items-center gap-2 md:ml-5">
+            <button onClick={() => setIdeaOpen(true)} className="mr-2 hidden items-center gap-2 rounded-lg border border-accent/25 bg-accent/8 px-3 py-2 text-xs font-semibold text-accent transition hover:bg-accent/15 sm:inline-flex"><Lightbulb size={13} /> Idea generator</button>
             <span className={`h-2 w-2 rounded-full ${providerReady ? "bg-emerald-400" : fallbackReady ? "bg-amber-400" : "bg-red-400"}`} />
             <span className="hidden text-[11px] text-muted sm:inline">
               {providerReady ? "Veo connected" : fallbackReady ? "Fallback ready" : "Backend offline"}
@@ -219,9 +230,11 @@ export function ContentAgentStudio() {
               busy={planning}
             />
           </div>
+          <div className="space-y-5">
+          <TemplateGallery selected={options.template_id} onSelect={applyTemplate} />
           <div className="relative flex min-h-[620px] items-center justify-center overflow-hidden rounded-3xl border border-border bg-[#0b0d12] p-8">
             <div className="absolute inset-0 storyboard-grid opacity-20" />
-            <SafeZonePreview platform={options.platform} plan={planResult?.plan} showGuides={options.show_safe_zone} />
+            <SafeZonePreview platform={options.platform} plan={planResult?.plan} showGuides={options.show_safe_zone} aspectRatio={options.aspect_ratio} />
             <div className="absolute bottom-5 left-5 right-5 flex items-center justify-between rounded-xl border border-white/10 bg-black/45 px-4 py-3 backdrop-blur-md">
               <div>
                 <p className="text-[10px] uppercase tracking-widest text-white/40">Live composition guide</p>
@@ -229,6 +242,7 @@ export function ContentAgentStudio() {
               </div>
               <ShieldCheck size={18} className="text-accent" />
             </div>
+          </div>
           </div>
         </div>
         {error ? <ErrorBanner message={error} /> : null}
@@ -286,9 +300,9 @@ export function ContentAgentStudio() {
                 <p className="mt-4 text-[11px] leading-relaxed text-muted">
                   This is a configurable upper estimate. The ${planResult.estimate.cost_cap_usd.toFixed(0)} job cap is enforced server-side. Cached or fallback shots do not incur estimated Veo cost.
                 </p>
-                <Button onClick={handleGenerate} disabled={starting || polling || jobStatus?.phase === "done"} className="mt-5 h-11 w-full">
+                <Button onClick={handleGenerate} disabled={starting || polling || (jobStatus?.phase === "done" && !jobStatus.fallback_tier)} className="mt-5 h-11 w-full">
                   {starting || polling ? <Loader2 size={15} className="animate-spin" /> : <Play size={15} />}
-                  {jobStatus?.phase === "done" ? "Master delivered" : polling ? "Production running" : "Accept estimate & generate"}
+                  {jobStatus?.phase === "done" && jobStatus.fallback_tier ? "Retry Veo generation" : jobStatus?.phase === "done" ? "Master delivered" : polling ? "Production running" : "Accept estimate & generate"}
                 </Button>
               </div>
             </div>
@@ -312,6 +326,7 @@ export function ContentAgentStudio() {
           <p className="sm:ml-auto">Gemini planning · Veo generation · deterministic local delivery</p>
         </div>
       </footer>
+      <IdeaGenerator open={ideaOpen} onClose={() => setIdeaOpen(false)} onUse={(idea) => setOptions((current) => ({ ...current, idea: idea.creative_brief, tone: idea.tone, template_id: idea.template_id }))} />
     </main>
   );
 }
@@ -322,7 +337,7 @@ function FinalDelivery({ status, options, plan }: { status: JobStatus; options: 
     <div className="mt-8 overflow-hidden rounded-3xl border border-accent/25 bg-surface">
       <div className="grid lg:grid-cols-[0.78fr_1.22fr]">
         <div className="relative flex items-center justify-center bg-black p-6 sm:p-10">
-          <div className="relative aspect-[9/16] w-full max-w-[360px] overflow-hidden rounded-2xl bg-black shadow-2xl">
+          <div className={`relative w-full overflow-hidden rounded-2xl bg-black shadow-2xl ${options.aspect_ratio === "9:16" ? "aspect-[9/16] max-w-[360px]" : options.aspect_ratio === "16:9" ? "aspect-video max-w-[680px]" : "aspect-square max-w-[520px]"}`}>
             <video src={status.video_url ?? undefined} controls playsInline className="h-full w-full object-contain">
               {options.caption_mode === "preview" ? <track kind="captions" src={`/api/captions/${status.job_id}`} srcLang="en" label="English" default /> : null}
             </video>
@@ -335,7 +350,7 @@ function FinalDelivery({ status, options, plan }: { status: JobStatus; options: 
             {status.fallback_tier ? <Badge tone="warning">Fallback: {status.fallback_tier}</Badge> : <Badge tone="accent">Veo master</Badge>}
           </div>
           <h2 className="mt-5 text-3xl font-semibold tracking-[-0.05em] sm:text-4xl">Your vertical master is ready.</h2>
-          <p className="mt-4 text-sm leading-relaxed text-muted">1080 × 1920 · 24 fps · AAC audio · exact {options.duration_seconds}-second delivery. Safe-zone validation and the structured plan remain attached to this job.</p>
+          <p className="mt-4 text-sm leading-relaxed text-muted">{options.resolution} · {options.aspect_ratio} · 24 fps · AAC audio · exact {options.duration_seconds}-second delivery. Safe-zone validation and the structured plan remain attached to this job.</p>
           <div className="mt-7 grid grid-cols-2 gap-3">
             <a href={status.download_url ?? status.video_url ?? "#"} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-accent px-4 text-sm font-medium text-bg transition hover:opacity-90"><Download size={15} /> Download MP4</a>
             <button onClick={() => setGuides((current) => !current)} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-border text-sm transition hover:border-accent/50"><ShieldCheck size={15} /> {guides ? "Hide" : "Show"} guides</button>

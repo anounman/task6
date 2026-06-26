@@ -195,6 +195,23 @@ export function ReelForm({
         </div>
       </fieldset>
 
+      <div className="grid grid-cols-2 gap-3">
+        <FormField label="Aspect ratio" htmlFor="aspect-ratio">
+          <select id="aspect-ratio" value={options.aspect_ratio} onChange={(event) => set("aspect_ratio", event.target.value as VideoOptions["aspect_ratio"])} className={fieldClass}>
+            <option value="9:16">9:16 · Vertical</option>
+            <option value="16:9">16:9 · Landscape</option>
+            <option value="1:1">1:1 · Square</option>
+          </select>
+        </FormField>
+        <FormField label="Output quality" htmlFor="resolution">
+          <select id="resolution" value={options.resolution} onChange={(event) => set("resolution", event.target.value as VideoOptions["resolution"])} className={fieldClass}>
+            <option value="480p">480p · Quick preview</option>
+            <option value="720p">720p · Social HD</option>
+            <option value="1080p">1080p · Full HD</option>
+          </select>
+        </FormField>
+      </div>
+
       <div className="grid gap-3 sm:grid-cols-3">
         <CompactSelect
           label="Captions"
